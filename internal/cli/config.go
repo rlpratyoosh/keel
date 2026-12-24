@@ -16,26 +16,7 @@ import (
 	"github.com/keel-cli/keel/internal/model"
 )
 
-type Config struct {
-	ProjectDir        string
-	Level             int
-	LevelExplicit     bool
-	SpecIters         int
-	SpecItersExplicit bool
-	MaxRetries        int
-	StepTimeout       time.Duration
-	Resume            bool
-	AgyBin            string
-	EffortAudit       string
-	EffortBuild       string
-	ModelAudit        string
-	ModelBuild        string
-	AgyNoServer       bool
-	AgySandbox        bool
-	AllowDirtySpec    bool
-	PromptsDir        string
-	Now               string
-}
+type Config = model.Config
 
 type fileConfig struct {
 	Level          *int    `json:"level"`

@@ -45,7 +45,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 	switch args[0] {
 	case "run":
-		return runSubcommand(ctx, args[1:], stderr)
+		return runSubcommand(ctx, args[1:], stdout, stderr)
 	case "status":
 		return statusSubcommand(args[1:], stdout, stderr)
 	case "unlock":
@@ -56,7 +56,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 }
 
-func runSubcommand(ctx context.Context, args []string, stderr io.Writer) int {
+func runSubcommand(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	cfg, err := LoadConfig(args, os.Getenv)
 	if err != nil {
 		return writeError(stderr, err, 2)
@@ -80,8 +80,7 @@ func runSubcommand(ctx context.Context, args []string, stderr io.Writer) int {
 		}
 	}()
 
-	fmt.Fprintln(stderr, "stage 0 init complete; pipeline stages beyond init are not yet implemented")
-	return 1
+	return pipeline.Run(ctx, cfg, res, stdout, stderr)
 }
 
 func statusSubcommand(args []string, stdout, stderr io.Writer) int {

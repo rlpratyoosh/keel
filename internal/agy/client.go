@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/keel-cli/keel/internal/cli"
 	"github.com/keel-cli/keel/internal/execx"
 	"github.com/keel-cli/keel/internal/model"
 	"github.com/keel-cli/keel/internal/schema"
@@ -22,10 +21,10 @@ const (
 )
 
 type Client struct {
-	cfg cli.Config
+	cfg model.Config
 }
 
-func NewClient(cfg cli.Config) *Client {
+func NewClient(cfg model.Config) *Client {
 	return &Client{cfg: cfg}
 }
 
@@ -85,7 +84,7 @@ func (c *Client) Invoke(ctx context.Context, req CallRequest) (CallOutcome, erro
 	return outcome, nil
 }
 
-func buildArgs(cfg cli.Config, req CallRequest) []string {
+func buildArgs(cfg model.Config, req CallRequest) []string {
 	args := []string{
 		"-p", req.Prompt,
 		"--disable-slash-commands",
