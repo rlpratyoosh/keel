@@ -1,5 +1,7 @@
 # Keel System Architecture
 
+This document describes Keel's package structure, public API contracts, state machine, and subsystem design for human contributors, maintainers, and future LLM sessions working on the codebase.
+
 ## 1. Overview & Architectural Principles
 
 `keel` is a single-binary Go CLI orchestrator (Go 1.23+, Linux/POSIX) that drives isolated `agy` subprocesses through a deterministic, checkpointed software development pipeline.
@@ -12,7 +14,7 @@
 
 * **Zero-Trust Subprocess Model:** Every `agy` and shell command runs in its own POSIX process group (`Setpgid: true`) with bounded RAM capture (16 KiB tail) and full disk logging. Post-session gates verify `HEAD`, branch ref, in-memory control-file byte snapshots, dual-baseline immutability, long-dash absence, and post-command worktree cleanliness.
 
-* **Upfront Testability Contract:** All exported package paths, types, constants, and function signatures in Section 3 form the stable public API contract so the test suite can be written and compiled against stubs before full implementation.
+* **Stable Public Contracts:** The exported package paths, types, constants, and function signatures in Section 3 define the stable boundary between `internal/` packages and the test suite under `tests/`.
 
 ## 2. Repository & Package Layout
 
@@ -28,6 +30,7 @@
 │   │   ├── cli.go                # Subcommand dispatch: run, status, unlock
 │   │   └── config.go             # Flag, env (KEEL_*), .keel.json precedence & validation
 │   ├── model/
+│   │   ├── config.go             # Shared Config struct (re-exported by internal/cli)
 │   │   ├── state.go              # WorkflowState, Stage, Substep, Status enums
 │   │   ├── schemas.go            # AuditReport, MilestonesManifest, RulesDoc, MilestoneReport
 │   │   └── errors.go             # Typed ExitError mapping cleanly to exit codes 0..8, 130, 143
@@ -394,9 +397,9 @@ func AppendLogEntry(path, tag, title, role string, report model.MilestoneReport)
 
 ### 4.2 Signal Handling & Guaranteed Unlock
 
-* `orchestrator.Run` installs `signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)`.
+* `orchestrator.Run` subscribes to `syscall.SIGINT` and `syscall.SIGTERM` via `signal.Notify` so it can record the exact signal received and cancel `runCtx` immediately.
 
-* A top-level `defer` checks if `tests/` is locked; on any non-zero exit or signal cancellation, it calls `fsx.UnlockDirTopDown(<project-dir>/tests)`, sets `state.TestsLocked = false`, persists `state.json` atomically (`status = "interrupted"` with exit code `130`/`143` on signal, or `"failed"` with the mapped exit code on error), and releases `.workflow/run.lock`.
+* A top-level `defer` and `o.fail` check if `tests/` is locked; on any non-zero exit or signal cancellation, Keel calls `fsx.UnlockDirTopDown(<project-dir>/tests)`, sets `state.TestsLocked = false`, persists `state.json` atomically (`status = "interrupted"` with exit code `130` for `SIGINT` or `143` for `SIGTERM`, or `"failed"` with the mapped exit code on error), and releases `.workflow/run.lock`.
 
 ### 4.3 Retry & Reset Policy Matrix
 
@@ -474,9 +477,11 @@ Every LLM stage runs inside a shared `runWithRetries(maxRetries, ...)` loop:
 
 * **Lint:** `go vet ./...`
 
-* **Test Compile Check:** `go test -run=^$ ./tests/...`
+* **Test Suite Compilation:** `go test -run=^$ ./tests/...`
 
 * **Full Test Suite:** `go test -v -race ./tests/...`
+
+* **Per-Attempt Log Preservation:** In Stage 8 (`internal/pipeline/stage_impl.go`), retry attempts (`attempt > 0`) append `-retry<attempt>` to log filenames so passing retries do not overwrite failure logs referenced by retry prompts.
 
 ### Dependencies & Tooling
 

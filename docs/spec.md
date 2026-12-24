@@ -1,8 +1,10 @@
 # Keel (`agy` Orchestrator) Specification (v0.4.0)
 
+This specification defines Keel's CLI contract, pipeline stages, safety invariants, data schemas, and expected behavior. It is written for human users and contributors while remaining a complete technical reference for future LLM sessions working on or with Keel.
+
 ## 1. Overview & Observable Goals
 
-`keel` is a single-binary Go CLI orchestrator that automates an unattended, spec-driven, multi-session AI software development pipeline using the Antigravity CLI (`agy`). A human provides a project directory containing an initial `spec.md`; `keel` then drives isolated, fresh-context `agy` sessions through iterative spec verification, architecture authoring, milestone planning, deterministic rules generation, upfront test generation (Option A), test directory locking, interleaved milestone implementation and optional verification (Level 1), append-only human/LLM documentation logs, and granular Git checkpoints.
+`keel` is a single-binary Go CLI orchestrator that automates an unattended, spec-driven, multi-session AI software development pipeline using the Antigravity CLI (`agy`). Starting from a project directory containing an initial `spec.md`, `keel` drives isolated, fresh-context `agy` sessions through iterative spec verification, architecture authoring, milestone planning, deterministic rules generation, upfront test generation (Option A), test directory locking, interleaved milestone implementation and optional verification (Level 1), append-only build/test logs, and granular Git checkpoints.
 
 ### Measurable Success Criteria
 - Every LLM phase and milestone executes in a brand-new `agy` process with zero shared conversation history.
@@ -322,6 +324,8 @@ All `agy` structured responses use `--output-format json --json-schema <project-
 ---
 
 ## 6. Acceptance Criteria
+
+The scenarios below describe the end-to-end behaviors covered by Keel's automated test suite under `tests/` and verified for every release.
 
 1. **Given** a valid dash-free `spec.md` and a mock `agy` binary where Iteration 1 audit returns 1 blocker and Iteration 2 audit returns 0 blockers, **when** `keel run --level 0 <dir>` runs, **then** Stage 1 exits early after Iteration 2, commits `docs(spec): apply audit iteration 1`, and proceeds to Stage 2.
 2. **Given** a mock `agy` binary whose spec audit returns 1 blocker on all 3 iterations and `spec-audit-final.json`, **when** `keel run <dir>` runs with defaults, **then** `keel` exits `4` with no `architecture.md`; and **when** re-run with `keel run --resume --allow-dirty-spec <dir>`, **then** it advances directly to Stage 2 without re-running Stage 1.
