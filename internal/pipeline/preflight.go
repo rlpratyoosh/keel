@@ -3,11 +3,10 @@ package pipeline
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -57,18 +56,23 @@ var allowedFreshGitUntracked = map[string]bool{
 }
 
 type InitOptions struct {
-	ProjectDir string
-	Level      int
-	SpecIters  int
-	Resume     bool
-	AgyBin     string
-	PromptsDir string
-	Now        string
+	ProjectDir        string
+	Level             int
+	LevelExplicit     bool
+	SpecIters         int
+	SpecItersExplicit bool
+	AllowDirtySpec    bool
+	Resume            bool
+	AgyBin            string
+	PromptsDir        string
+	Now               string
+	Stderr            io.Writer
 }
 
 type InitResult struct {
-	State    model.WorkflowState
-	lockFile *os.File
+	State            model.WorkflowState
+	AlreadyCompleted bool
+	lockFile         *os.File
 }
 
 func (r *InitResult) Release() error {
@@ -117,27 +121,17 @@ func RunPreflightAndInit(ctx context.Context, opts InitOptions) (*InitResult, er
 	}
 
 	if opts.Resume {
-		statePath := filepath.Join(workflowDir, "state.json")
-		stateBytes, err := os.ReadFile(statePath)
+		state, completed, err := runResume(ctx, absDir, workflowDir, opts)
 		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				return nil, model.NewExitError(2, "cannot resume: .workflow/state.json not found", err)
-			}
-			return nil, model.NewExitError(1, "failed to read .workflow/state.json", err)
+			return nil, err
 		}
-		var state model.WorkflowState
-		if err := json.Unmarshal(stateBytes, &state); err == nil && state.MilestonesSHA256 != "" {
-			data, readErr := os.ReadFile(filepath.Join(absDir, "milestones.json"))
-			if readErr != nil {
-				return nil, model.NewExitError(2, "cannot resume: milestones.json is missing or unreadable", readErr)
-			}
-			sum := sha256.Sum256(data)
-			got := hex.EncodeToString(sum[:])
-			if got != state.MilestonesSHA256 {
-				return nil, model.NewExitError(2, fmt.Sprintf("milestones.json sha256 mismatch: got %s, want %s", got, state.MilestonesSHA256), nil)
-			}
+		res := &InitResult{
+			State:            state,
+			AlreadyCompleted: completed,
+			lockFile:         lockFile,
 		}
-		return nil, model.NewExitError(1, "resume is not implemented yet", nil)
+		lockFile = nil
+		return res, nil
 	}
 
 	statePath := filepath.Join(workflowDir, "state.json")

@@ -115,7 +115,11 @@ func (o *orchestrator) runImplDevOrFix(ctx context.Context, manifest model.Miles
 	}
 
 	return o.runWithRetries(ctx, "", func(ctx context.Context, attempt int, diag, lastLogPath string, snap *integrity.ControlSnapshot) attemptResult {
-		logPath := o.logFilePath(stepName + ".log")
+		attemptStep := stepName
+		if attempt > 0 {
+			attemptStep = fmt.Sprintf("%s-retry%d", stepName, attempt)
+		}
+		logPath := o.logFilePath(attemptStep + ".log")
 		req := agy.CallRequest{
 			StepName:   stepName,
 			Mode:       agy.ModeAuto,
@@ -123,7 +127,7 @@ func (o *orchestrator) runImplDevOrFix(ctx context.Context, manifest model.Miles
 			Model:      o.cfg.ModelBuild,
 			SchemaPath: o.schemaFilePath("milestone_report.schema.json"),
 			LogPath:    logPath,
-			AgyLogPath: o.logFilePath(stepName + ".agy.log"),
+			AgyLogPath: o.logFilePath(attemptStep + ".agy.log"),
 		}
 		pctx := prompts.Context{
 			Stage:      string(model.StageImplementationLoop),
@@ -162,18 +166,18 @@ func (o *orchestrator) runImplDevOrFix(ctx context.Context, manifest model.Miles
 			return attemptResult{kind: retryIncremental, exitCode: 6, diag: err.Error(), logPath: logPath}
 		}
 
-		if res, ok := o.runGateCommand(ctx, snap, "build_cmd", manifest.BuildCmd, o.logFilePath(stepName+"-build.log")); !ok {
+		if res, ok := o.runGateCommand(ctx, snap, "build_cmd", manifest.BuildCmd, o.logFilePath(attemptStep+"-build.log")); !ok {
 			return res
 		}
 		if manifest.LintCmd != "" {
-			if res, ok := o.runGateCommand(ctx, snap, "lint_cmd", manifest.LintCmd, o.logFilePath(stepName+"-lint.log")); !ok {
+			if res, ok := o.runGateCommand(ctx, snap, "lint_cmd", manifest.LintCmd, o.logFilePath(attemptStep+"-lint.log")); !ok {
 				return res
 			}
 		}
 		for i := 0; i < m.ID && i < len(manifest.Milestones); i++ {
 			cm := manifest.Milestones[i]
 			label := fmt.Sprintf("%s test_cmd", cm.Tag)
-			testLogPath := o.logFilePath(fmt.Sprintf("%s-test-%s.log", stepName, cm.Tag))
+			testLogPath := o.logFilePath(fmt.Sprintf("%s-test-%s.log", attemptStep, cm.Tag))
 			if res, ok := o.runGateCommand(ctx, snap, label, cm.TestCmd, testLogPath); !ok {
 				return res
 			}

@@ -9,9 +9,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/keel-cli/keel/internal/agy"
@@ -51,6 +54,8 @@ type orchestrator struct {
 	loader    *prompts.Loader
 	stdout    io.Writer
 	stderr    io.Writer
+	sigMu     sync.Mutex
+	caughtSig os.Signal
 }
 
 func Run(ctx context.Context, cfg model.Config, initRes *InitResult, stdout, stderr io.Writer) int {
@@ -89,6 +94,29 @@ func Run(ctx context.Context, cfg model.Config, initRes *InitResult, stdout, std
 		stderr:    stderr,
 	}
 
+	if initRes.AlreadyCompleted || (o.state.Status == model.StatusCompleted && o.state.NextStage == model.StageDone) {
+		fmt.Fprintf(o.stdout, "pipeline already completed at commit %s\n", o.state.LastCommitSHA)
+		return 0
+	}
+
+	runCtx, cancel := context.WithCancel(ctx)
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	doneCh := make(chan struct{})
+	defer func() {
+		signal.Stop(sigCh)
+		close(doneCh)
+		cancel()
+	}()
+	go func() {
+		select {
+		case sig := <-sigCh:
+			o.recordSignal(sig)
+			cancel()
+		case <-doneCh:
+		}
+	}()
+
 	exitCode := 1
 	defer func() {
 		if exitCode != 0 && o.state.TestsLocked {
@@ -103,49 +131,53 @@ func Run(ctx context.Context, cfg model.Config, initRes *InitResult, stdout, std
 	}()
 
 	for {
+		if sig := o.caughtSignal(); sig != nil {
+			exitCode = o.fail(signalExitError(sig))
+			return exitCode
+		}
 		switch o.state.NextStage {
 		case model.StageSpecLoop:
-			if err := o.runSpecLoop(ctx); err != nil {
+			if err := o.runSpecLoop(runCtx); err != nil {
 				exitCode = o.fail(err)
 				return exitCode
 			}
 		case model.StageArchitecture:
-			if err := o.runArchitecture(ctx); err != nil {
+			if err := o.runArchitecture(runCtx); err != nil {
 				exitCode = o.fail(err)
 				return exitCode
 			}
 		case model.StagePlanning:
-			if err := o.runPlanning(ctx); err != nil {
+			if err := o.runPlanning(runCtx); err != nil {
 				exitCode = o.fail(err)
 				return exitCode
 			}
 		case model.StageRules:
-			if err := o.runRules(ctx); err != nil {
+			if err := o.runRules(runCtx); err != nil {
 				exitCode = o.fail(err)
 				return exitCode
 			}
 		case model.StageMilestone0:
-			if err := o.runMilestone0(ctx); err != nil {
+			if err := o.runMilestone0(runCtx); err != nil {
 				exitCode = o.fail(err)
 				return exitCode
 			}
 		case model.StageTestMilestones:
-			if err := o.runTestMilestones(ctx); err != nil {
+			if err := o.runTestMilestones(runCtx); err != nil {
 				exitCode = o.fail(err)
 				return exitCode
 			}
 		case model.StageLockTests:
-			if err := o.runLockTests(ctx); err != nil {
+			if err := o.runLockTests(runCtx); err != nil {
 				exitCode = o.fail(err)
 				return exitCode
 			}
 		case model.StageImplementationLoop:
-			if err := o.runImplementationLoop(ctx); err != nil {
+			if err := o.runImplementationLoop(runCtx); err != nil {
 				exitCode = o.fail(err)
 				return exitCode
 			}
 		case model.StageFinalize:
-			if err := o.runFinalize(ctx); err != nil {
+			if err := o.runFinalize(runCtx); err != nil {
 				exitCode = o.fail(err)
 				return exitCode
 			}
@@ -169,12 +201,18 @@ func (o *orchestrator) runWithRetries(
 		lastLogPath string
 	)
 	for attempt := 0; attempt <= o.cfg.MaxRetries; attempt++ {
+		if sig := o.caughtSignal(); sig != nil {
+			return signalExitError(sig)
+		}
 		snap, err := integrity.TakeControlSnapshot(o.cfg.ProjectDir, diffPatchPath)
 		if err != nil {
 			return model.NewExitError(1, "failed to snapshot control files", err)
 		}
 
 		res := attemptFn(ctx, attempt, diag, lastLogPath, snap)
+		if sig := o.caughtSignal(); sig != nil {
+			return signalExitError(sig)
+		}
 		switch res.kind {
 		case retryNone:
 			return nil
@@ -392,6 +430,9 @@ func (o *orchestrator) persistState() error {
 }
 
 func (o *orchestrator) fail(err error) int {
+	if sig := o.caughtSignal(); sig != nil {
+		err = signalExitError(sig)
+	}
 	code := 1
 	msg := err.Error()
 	var exitErr *model.ExitError
@@ -421,6 +462,27 @@ func (o *orchestrator) fail(err error) int {
 	}
 	fmt.Fprintln(o.stderr, msg)
 	return code
+}
+
+func (o *orchestrator) recordSignal(sig os.Signal) {
+	o.sigMu.Lock()
+	if o.caughtSig == nil {
+		o.caughtSig = sig
+	}
+	o.sigMu.Unlock()
+}
+
+func (o *orchestrator) caughtSignal() os.Signal {
+	o.sigMu.Lock()
+	defer o.sigMu.Unlock()
+	return o.caughtSig
+}
+
+func signalExitError(sig os.Signal) *model.ExitError {
+	if sig == syscall.SIGINT {
+		return model.NewExitError(130, "interrupted by SIGINT", nil)
+	}
+	return model.NewExitError(143, "interrupted by SIGTERM", nil)
 }
 
 func (o *orchestrator) nowUTC() string {

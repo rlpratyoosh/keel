@@ -63,13 +63,17 @@ func runSubcommand(ctx context.Context, args []string, stdout, stderr io.Writer)
 	}
 
 	res, err := pipeline.RunPreflightAndInit(ctx, pipeline.InitOptions{
-		ProjectDir: cfg.ProjectDir,
-		Level:      cfg.Level,
-		SpecIters:  cfg.SpecIters,
-		Resume:     cfg.Resume,
-		AgyBin:     cfg.AgyBin,
-		PromptsDir: cfg.PromptsDir,
-		Now:        cfg.Now,
+		ProjectDir:        cfg.ProjectDir,
+		Level:             cfg.Level,
+		LevelExplicit:     cfg.LevelExplicit,
+		SpecIters:         cfg.SpecIters,
+		SpecItersExplicit: cfg.SpecItersExplicit,
+		AllowDirtySpec:    cfg.AllowDirtySpec,
+		Resume:            cfg.Resume,
+		AgyBin:            cfg.AgyBin,
+		PromptsDir:        cfg.PromptsDir,
+		Now:               cfg.Now,
+		Stderr:            stderr,
 	})
 	if err != nil {
 		return writeError(stderr, err, 1)
@@ -80,6 +84,10 @@ func runSubcommand(ctx context.Context, args []string, stdout, stderr io.Writer)
 		}
 	}()
 
+	if cfg.Resume {
+		cfg.Level = res.State.Level
+		cfg.SpecIters = res.State.SpecIters
+	}
 	return pipeline.Run(ctx, cfg, res, stdout, stderr)
 }
 

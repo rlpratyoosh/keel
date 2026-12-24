@@ -214,8 +214,5 @@ func (o *orchestrator) runSpecFix(ctx context.Context, iter int) error {
 }
 
 func (o *orchestrator) printBlockerSummary(blockers []model.Blocker) {
-	fmt.Fprintf(o.stderr, "spec audit found %d remaining blocker(s):\n", len(blockers))
-	for _, b := range blockers {
-		fmt.Fprintf(o.stderr, "- [%s] (%s) %s: %s | fix: %s\n", b.ID, b.Category, b.Location, b.Issue, b.RequiredFix)
-	}
+	writeBlockerSummary(o.stderr, blockers)
 }
