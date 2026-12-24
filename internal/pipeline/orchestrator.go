@@ -2,20 +2,26 @@ package pipeline
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/keel-cli/keel/internal/agy"
+	"github.com/keel-cli/keel/internal/execx"
 	"github.com/keel-cli/keel/internal/fsx"
 	"github.com/keel-cli/keel/internal/gitx"
 	"github.com/keel-cli/keel/internal/integrity"
 	"github.com/keel-cli/keel/internal/model"
 	"github.com/keel-cli/keel/internal/prompts"
+	"github.com/keel-cli/keel/internal/schema"
 )
 
 const maxCommitSubjectLen = 72
@@ -119,11 +125,26 @@ func Run(ctx context.Context, cfg model.Config, initRes *InitResult, stdout, std
 				return exitCode
 			}
 		case model.StageMilestone0:
-			if err := o.probeMilestone0(ctx); err != nil {
+			if err := o.runMilestone0(ctx); err != nil {
 				exitCode = o.fail(err)
 				return exitCode
 			}
-			exitCode = o.fail(model.NewExitError(1, "stage milestone_0 is not yet implemented", nil))
+		case model.StageTestMilestones:
+			if err := o.runTestMilestones(ctx); err != nil {
+				exitCode = o.fail(err)
+				return exitCode
+			}
+		case model.StageLockTests:
+			if err := o.runLockTests(ctx); err != nil {
+				exitCode = o.fail(err)
+				return exitCode
+			}
+		case model.StageImplementationLoop:
+			if err := o.probeImplementationLoop(ctx); err != nil {
+				exitCode = o.fail(err)
+				return exitCode
+			}
+			exitCode = o.fail(model.NewExitError(1, "stage implementation_loop is not yet implemented", nil))
 			return exitCode
 		default:
 			exitCode = o.fail(model.NewExitError(1, fmt.Sprintf("stage %q is not yet implemented", o.state.NextStage), nil))
@@ -132,22 +153,31 @@ func Run(ctx context.Context, cfg model.Config, initRes *InitResult, stdout, std
 	}
 }
 
-func (o *orchestrator) probeMilestone0(ctx context.Context) error {
+func (o *orchestrator) probeImplementationLoop(ctx context.Context) error {
+	m := model.Milestone{
+		ID:  o.state.NextMilestone,
+		Tag: fmt.Sprintf("m%d", o.state.NextMilestone),
+	}
+	if manifest, err := o.loadVerifiedMilestones(); err == nil && o.state.NextMilestone >= 1 && o.state.NextMilestone <= len(manifest.Milestones) {
+		m = manifest.Milestones[o.state.NextMilestone-1]
+	}
+	stepName := fmt.Sprintf("dev-%s", m.Tag)
 	return o.runWithRetries(ctx, "", func(ctx context.Context, attempt int, diag, lastLogPath string, snap *integrity.ControlSnapshot) attemptResult {
-		logPath := o.logFilePath("milestone-0.log")
+		logPath := o.logFilePath(stepName + ".log")
 		req := agy.CallRequest{
-			StepName:   "milestone-0",
+			StepName:   stepName,
 			Mode:       agy.ModeAuto,
 			Effort:     o.cfg.EffortBuild,
 			Model:      o.cfg.ModelBuild,
 			SchemaPath: o.schemaFilePath("milestone_report.schema.json"),
 			LogPath:    logPath,
-			AgyLogPath: o.logFilePath("milestone-0.agy.log"),
+			AgyLogPath: o.logFilePath(stepName + ".agy.log"),
 		}
 		pctx := prompts.Context{
-			Stage: string(model.StageMilestone0),
+			Stage:     string(model.StageImplementationLoop),
+			Milestone: m,
 		}
-		_, res, ok := o.invokeAgy(ctx, req, "milestone_0.tmpl", pctx, attempt, diag, lastLogPath)
+		_, res, ok := o.invokeAgy(ctx, req, "dev_milestone.tmpl", pctx, attempt, diag, lastLogPath)
 		if !ok {
 			return res
 		}
@@ -455,4 +485,160 @@ func requireRegularNonEmptyFile(path, label string) ([]byte, error) {
 		return nil, fmt.Errorf("%s must not be empty", label)
 	}
 	return data, nil
+}
+
+func (o *orchestrator) loadVerifiedMilestones() (model.MilestonesManifest, error) {
+	data, err := o.readVerifiedMilestonesBytes()
+	if err != nil {
+		return model.MilestonesManifest{}, err
+	}
+	return schema.ValidateMilestones(data)
+}
+
+func (o *orchestrator) verifyMilestonesSHA256() error {
+	_, err := o.readVerifiedMilestonesBytes()
+	return err
+}
+
+func (o *orchestrator) readVerifiedMilestonesBytes() ([]byte, error) {
+	if o.state.MilestonesSHA256 == "" {
+		return nil, errors.New("state.milestones_sha256 is empty")
+	}
+	path := filepath.Join(o.cfg.ProjectDir, "milestones.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read milestones.json: %w", err)
+	}
+	sum := sha256.Sum256(data)
+	got := hex.EncodeToString(sum[:])
+	if got != o.state.MilestonesSHA256 {
+		return nil, fmt.Errorf("milestones.json sha256 mismatch: got %s, want %s", got, o.state.MilestonesSHA256)
+	}
+	return data, nil
+}
+
+func (o *orchestrator) runShellCommand(ctx context.Context, command, logPath string) (execx.CmdResult, error) {
+	return execx.RunCommand(ctx, execx.CmdSpec{
+		Dir:     o.cfg.ProjectDir,
+		Name:    "/bin/sh",
+		Args:    []string{"-c", command},
+		Timeout: o.cfg.StepTimeout,
+		LogPath: logPath,
+	})
+}
+
+func scanMilestoneReportForLongDashes(report model.MilestoneReport) error {
+	if found, r := integrity.ScanLongDashesString(report.Summary); found {
+		return fmt.Errorf("milestone_report.summary contains forbidden dash U+%04X", r)
+	}
+	for i, kf := range report.KeyFiles {
+		if found, r := integrity.ScanLongDashesString(kf.Path); found {
+			return fmt.Errorf("milestone_report.key_files[%d].path contains forbidden dash U+%04X", i, r)
+		}
+		if found, r := integrity.ScanLongDashesString(kf.Responsibility); found {
+			return fmt.Errorf("milestone_report.key_files[%d].responsibility contains forbidden dash U+%04X", i, r)
+		}
+	}
+	for i, decision := range report.ContractsAndDecisions {
+		if found, r := integrity.ScanLongDashesString(decision); found {
+			return fmt.Errorf("milestone_report.contracts_and_decisions[%d] contains forbidden dash U+%04X", i, r)
+		}
+	}
+	return nil
+}
+
+func formatCmdFailure(label string, res execx.CmdResult) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s failed with exit code %d", label, res.ExitCode)
+	stderr := strings.TrimSpace(string(res.StderrTail))
+	stdout := strings.TrimSpace(string(res.StdoutTail))
+	if stderr != "" {
+		fmt.Fprintf(&b, "\nstderr:\n%s", stderr)
+	}
+	if stdout != "" {
+		fmt.Fprintf(&b, "\nstdout:\n%s", stdout)
+	}
+	return b.String()
+}
+
+func authorizedPathsFromStatus(entries []gitx.StatusEntry) []string {
+	seen := make(map[string]bool, len(entries))
+	paths := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if entry.Path != "" && !seen[entry.Path] {
+			seen[entry.Path] = true
+			paths = append(paths, entry.Path)
+		}
+		if entry.OrigPath != "" && !seen[entry.OrigPath] {
+			seen[entry.OrigPath] = true
+			paths = append(paths, entry.OrigPath)
+		}
+	}
+	slices.Sort(paths)
+	return paths
+}
+
+func sortStatusEntries(entries []gitx.StatusEntry) []gitx.StatusEntry {
+	out := make([]gitx.StatusEntry, len(entries))
+	copy(out, entries)
+	slices.SortFunc(out, func(a, b gitx.StatusEntry) int {
+		if c := strings.Compare(a.Path, b.Path); c != 0 {
+			return c
+		}
+		if c := strings.Compare(a.OrigPath, b.OrigPath); c != 0 {
+			return c
+		}
+		return strings.Compare(a.XY, b.XY)
+	})
+	return out
+}
+
+func statusEntriesEqual(a, b []gitx.StatusEntry) bool {
+	return slices.Equal(sortStatusEntries(a), sortStatusEntries(b))
+}
+
+func formatStatusDiff(before, after []gitx.StatusEntry) string {
+	beforeSet := make(map[string]bool, len(before))
+	for _, e := range before {
+		beforeSet[e.XY+" "+e.Path+" "+e.OrigPath] = true
+	}
+	afterSet := make(map[string]bool, len(after))
+	for _, e := range after {
+		afterSet[e.XY+" "+e.Path+" "+e.OrigPath] = true
+	}
+	var added, removed []string
+	for _, e := range sortStatusEntries(after) {
+		k := e.XY + " " + e.Path + " " + e.OrigPath
+		if !beforeSet[k] {
+			added = append(added, fmt.Sprintf("+%s %s", e.XY, e.Path))
+		}
+	}
+	for _, e := range sortStatusEntries(before) {
+		k := e.XY + " " + e.Path + " " + e.OrigPath
+		if !afterSet[k] {
+			removed = append(removed, fmt.Sprintf("-%s %s", e.XY, e.Path))
+		}
+	}
+	return strings.Join(append(added, removed...), ", ")
+}
+
+func readOptionalFile(path string) ([]byte, bool, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	return data, true, nil
+}
+
+func restoreOptionalFile(path string, data []byte, existed bool) error {
+	if !existed {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	return fsx.AtomicWriteFile(path, data, 0o644)
 }
