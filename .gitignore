@@ -1,0 +1,8 @@
+.workflow/
+.keel.json
+/keel
+*.exe
+*.test
+*.out
+coverage.txt
+.cache/
