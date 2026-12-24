@@ -1,1 +1,10 @@
-placeholder spec_audit template for {{.ProjectName}}
+Audit spec.md for project {{.ProjectName}} (stage: {{.Stage}}, iteration: {{.Iteration}}).
+{{if .ReportPath}}Target report path: {{.ReportPath}}.
+{{end}}Check for contradictions, ambiguities, missing failure modes, non-determinism, scope creep, spec drift, and security issues.
+Do not modify any files. Return JSON matching audit_report.schema.json with no long dashes (U+2014 or U+2013).
+{{if gt .RetryAttempt 0}}
+Retry attempt: {{.RetryAttempt}}
+Diagnostics:
+{{.RetryDiagnostics}}
+{{if .FullLogPath}}Full log: {{.FullLogPath}}
+{{end}}{{end}}

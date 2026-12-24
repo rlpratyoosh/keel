@@ -1,1 +1,12 @@
-placeholder test_milestone template for {{.ProjectName}}
+Write upfront tests for milestone {{.Milestone.Tag}}: {{.Milestone.Title}} (id: {{.Milestone.ID}}) in project {{.ProjectName}} (stage: {{.Stage}}).
+Follow tests-plan.md, architecture.md, spec.md, RULES.md, and read-only tests-log.md.
+Create only new non-empty files under tests/. Do not modify or delete prior tests or touch any file outside tests/.
+Ensure tests compile cleanly and fail red on the current m0 stubs for {{.Milestone.TestCmd}}.
+Never run git commit/checkout/reset/branch, and never use long dashes (U+2014 or U+2013).
+Return JSON matching milestone_report.schema.json.
+{{if gt .RetryAttempt 0}}
+Retry attempt: {{.RetryAttempt}}
+Diagnostics:
+{{.RetryDiagnostics}}
+{{if .FullLogPath}}Full log: {{.FullLogPath}}
+{{end}}{{end}}

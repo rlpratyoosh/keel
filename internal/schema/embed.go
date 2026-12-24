@@ -2,12 +2,31 @@ package schema
 
 import (
 	"embed"
-	"errors"
+	"io/fs"
+	"path/filepath"
+
+	"github.com/keel-cli/keel/internal/fsx"
 )
 
 //go:embed schemas/*.json
 var EmbeddedSchemas embed.FS
 
 func MaterializeSchemas(schemasDir string) error {
-	return errors.New("not implemented")
+	entries, err := fs.ReadDir(EmbeddedSchemas, "schemas")
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		data, err := EmbeddedSchemas.ReadFile("schemas/" + entry.Name())
+		if err != nil {
+			return err
+		}
+		if err := fsx.AtomicWriteFile(filepath.Join(schemasDir, entry.Name()), data, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
 }

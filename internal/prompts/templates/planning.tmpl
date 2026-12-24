@@ -1,1 +1,10 @@
-placeholder planning template for {{.ProjectName}}
+Author plan.md, tests-plan.md, and milestones.json for project {{.ProjectName}} (stage: {{.Stage}}) based on spec.md and architecture.md.
+Ensure plan.md has ## m0: followed by ## m1:..## mN:, and tests-plan.md has exact 1-to-1 ordered parity with ## m1:..## mN:.
+Ensure milestones.json conforms strictly to milestones.schema.json with single-line titles and lowercase commit_summary values (3..45 chars, no trailing period, no long dashes).
+Modify only plan.md, tests-plan.md, and milestones.json. Never use long dashes (U+2014 or U+2013).
+{{if gt .RetryAttempt 0}}
+Retry attempt: {{.RetryAttempt}}
+Diagnostics:
+{{.RetryDiagnostics}}
+{{if .FullLogPath}}Full log: {{.FullLogPath}}
+{{end}}{{end}}

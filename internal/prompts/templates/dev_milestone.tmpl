@@ -1,1 +1,11 @@
-placeholder dev_milestone template for {{.ProjectName}}
+Implement milestone {{.Milestone.Tag}}: {{.Milestone.Title}} (id: {{.Milestone.ID}}) for project {{.ProjectName}} (stage: {{.Stage}}).
+Satisfy build, lint, and cumulative tests through {{.Milestone.Tag}} ({{.Milestone.TestCmd}}).
+Never modify tests/, governance docs, dev-log.md, tests-log.md, .keel.json, or .workflow/. Keep .workflow/ and .keel.json lines in .gitignore.
+Never run git commit/checkout/reset/branch, and never use long dashes (U+2014 or U+2013).
+Return JSON matching milestone_report.schema.json.
+{{if gt .RetryAttempt 0}}
+Retry attempt: {{.RetryAttempt}}
+Diagnostics:
+{{.RetryDiagnostics}}
+{{if .FullLogPath}}Full log: {{.FullLogPath}}
+{{end}}{{end}}

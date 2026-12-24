@@ -1,1 +1,8 @@
-placeholder rules template for {{.ProjectName}}
+Generate project-specific LLM rules for project {{.ProjectName}} (stage: {{.Stage}}) from spec.md, architecture.md, and plan.md.
+Do not modify any files. Return JSON matching rules_doc.schema.json containing 1..25 concise non-empty project rules with no long dashes (U+2014 or U+2013).
+{{if gt .RetryAttempt 0}}
+Retry attempt: {{.RetryAttempt}}
+Diagnostics:
+{{.RetryDiagnostics}}
+{{if .FullLogPath}}Full log: {{.FullLogPath}}
+{{end}}{{end}}

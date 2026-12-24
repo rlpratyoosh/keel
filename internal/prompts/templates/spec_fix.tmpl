@@ -1,1 +1,8 @@
-placeholder spec_fix template for {{.ProjectName}}
+Patch spec.md for project {{.ProjectName}} (stage: {{.Stage}}, iteration: {{.Iteration}}) to resolve every blocker listed in {{.ReportPath}}.
+Modify only spec.md. Do not edit any other file, do not run git commit/checkout/reset/branch, and never use long dashes (U+2014 or U+2013).
+{{if gt .RetryAttempt 0}}
+Retry attempt: {{.RetryAttempt}}
+Diagnostics:
+{{.RetryDiagnostics}}
+{{if .FullLogPath}}Full log: {{.FullLogPath}}
+{{end}}{{end}}

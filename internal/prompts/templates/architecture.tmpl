@@ -1,1 +1,9 @@
-placeholder architecture template for {{.ProjectName}}
+Author architecture.md for project {{.ProjectName}} (stage: {{.Stage}}) based on spec.md.
+Specify explicit file paths, types, public signatures, test framework setup for m0, and tests/ discovery conventions.
+Modify only architecture.md. Do not run git commit/checkout/reset/branch, and never use long dashes (U+2014 or U+2013).
+{{if gt .RetryAttempt 0}}
+Retry attempt: {{.RetryAttempt}}
+Diagnostics:
+{{.RetryDiagnostics}}
+{{if .FullLogPath}}Full log: {{.FullLogPath}}
+{{end}}{{end}}

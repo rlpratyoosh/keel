@@ -1,1 +1,10 @@
-placeholder level1_verify template for {{.ProjectName}}
+Verify milestone {{.Milestone.Tag}}: {{.Milestone.Title}} (id: {{.Milestone.ID}}) for project {{.ProjectName}} (stage: {{.Stage}}).
+Inspect commit range {{.PrevCommitSHA}}..HEAD and patch file {{.DiffPath}} against spec.md, architecture.md, and RULES.md.
+{{if .ReportPath}}Target report path: {{.ReportPath}}.
+{{end}}Do not modify any files. Return JSON matching audit_report.schema.json with no long dashes (U+2014 or U+2013).
+{{if gt .RetryAttempt 0}}
+Retry attempt: {{.RetryAttempt}}
+Diagnostics:
+{{.RetryDiagnostics}}
+{{if .FullLogPath}}Full log: {{.FullLogPath}}
+{{end}}{{end}}
