@@ -1,5 +1,7 @@
 package model
 
+import "fmt"
+
 type ExitError struct {
 	Code    int
 	Message string
@@ -7,11 +9,26 @@ type ExitError struct {
 }
 
 func (e *ExitError) Error() string {
-	return ""
+	if e == nil {
+		return ""
+	}
+	if e.Message != "" && e.Cause != nil {
+		return fmt.Sprintf("%s: %v", e.Message, e.Cause)
+	}
+	if e.Message != "" {
+		return e.Message
+	}
+	if e.Cause != nil {
+		return e.Cause.Error()
+	}
+	return fmt.Sprintf("exit code %d", e.Code)
 }
 
 func (e *ExitError) Unwrap() error {
-	return nil
+	if e == nil {
+		return nil
+	}
+	return e.Cause
 }
 
 func NewExitError(code int, msg string, cause error) *ExitError {
