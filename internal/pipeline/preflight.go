@@ -3,6 +3,8 @@ package pipeline
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -116,11 +118,24 @@ func RunPreflightAndInit(ctx context.Context, opts InitOptions) (*InitResult, er
 
 	if opts.Resume {
 		statePath := filepath.Join(workflowDir, "state.json")
-		if _, err := os.Stat(statePath); err != nil {
+		stateBytes, err := os.ReadFile(statePath)
+		if err != nil {
 			if errors.Is(err, os.ErrNotExist) {
 				return nil, model.NewExitError(2, "cannot resume: .workflow/state.json not found", err)
 			}
-			return nil, model.NewExitError(1, "failed to stat .workflow/state.json", err)
+			return nil, model.NewExitError(1, "failed to read .workflow/state.json", err)
+		}
+		var state model.WorkflowState
+		if err := json.Unmarshal(stateBytes, &state); err == nil && state.MilestonesSHA256 != "" {
+			data, readErr := os.ReadFile(filepath.Join(absDir, "milestones.json"))
+			if readErr != nil {
+				return nil, model.NewExitError(2, "cannot resume: milestones.json is missing or unreadable", readErr)
+			}
+			sum := sha256.Sum256(data)
+			got := hex.EncodeToString(sum[:])
+			if got != state.MilestonesSHA256 {
+				return nil, model.NewExitError(2, fmt.Sprintf("milestones.json sha256 mismatch: got %s, want %s", got, state.MilestonesSHA256), nil)
+			}
 		}
 		return nil, model.NewExitError(1, "resume is not implemented yet", nil)
 	}

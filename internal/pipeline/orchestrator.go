@@ -140,49 +140,23 @@ func Run(ctx context.Context, cfg model.Config, initRes *InitResult, stdout, std
 				return exitCode
 			}
 		case model.StageImplementationLoop:
-			if err := o.probeImplementationLoop(ctx); err != nil {
+			if err := o.runImplementationLoop(ctx); err != nil {
 				exitCode = o.fail(err)
 				return exitCode
 			}
-			exitCode = o.fail(model.NewExitError(1, "stage implementation_loop is not yet implemented", nil))
+		case model.StageFinalize:
+			if err := o.runFinalize(ctx); err != nil {
+				exitCode = o.fail(err)
+				return exitCode
+			}
+		case model.StageDone:
+			exitCode = 0
 			return exitCode
 		default:
 			exitCode = o.fail(model.NewExitError(1, fmt.Sprintf("stage %q is not yet implemented", o.state.NextStage), nil))
 			return exitCode
 		}
 	}
-}
-
-func (o *orchestrator) probeImplementationLoop(ctx context.Context) error {
-	m := model.Milestone{
-		ID:  o.state.NextMilestone,
-		Tag: fmt.Sprintf("m%d", o.state.NextMilestone),
-	}
-	if manifest, err := o.loadVerifiedMilestones(); err == nil && o.state.NextMilestone >= 1 && o.state.NextMilestone <= len(manifest.Milestones) {
-		m = manifest.Milestones[o.state.NextMilestone-1]
-	}
-	stepName := fmt.Sprintf("dev-%s", m.Tag)
-	return o.runWithRetries(ctx, "", func(ctx context.Context, attempt int, diag, lastLogPath string, snap *integrity.ControlSnapshot) attemptResult {
-		logPath := o.logFilePath(stepName + ".log")
-		req := agy.CallRequest{
-			StepName:   stepName,
-			Mode:       agy.ModeAuto,
-			Effort:     o.cfg.EffortBuild,
-			Model:      o.cfg.ModelBuild,
-			SchemaPath: o.schemaFilePath("milestone_report.schema.json"),
-			LogPath:    logPath,
-			AgyLogPath: o.logFilePath(stepName + ".agy.log"),
-		}
-		pctx := prompts.Context{
-			Stage:     string(model.StageImplementationLoop),
-			Milestone: m,
-		}
-		_, res, ok := o.invokeAgy(ctx, req, "dev_milestone.tmpl", pctx, attempt, diag, lastLogPath)
-		if !ok {
-			return res
-		}
-		return attemptResult{kind: retryNone, logPath: logPath}
-	})
 }
 
 func (o *orchestrator) runWithRetries(
@@ -343,6 +317,11 @@ func (o *orchestrator) fullReset(ctx context.Context, snap *integrity.ControlSna
 	var restoreErr error
 	if snap != nil {
 		restoreErr = integrity.RestoreControlSnapshot(o.cfg.ProjectDir, snap)
+	}
+	if o.state.NextStage == model.StageImplementationLoop && o.state.NextSubstep == model.SubstepVerify && o.state.NextMilestone > 0 {
+		if diffErr := o.writeMilestoneDiffPatch(ctx, fmt.Sprintf("m%d", o.state.NextMilestone)); diffErr != nil {
+			restoreErr = errors.Join(restoreErr, diffErr)
+		}
 	}
 
 	var relockErr error
