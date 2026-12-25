@@ -6,7 +6,7 @@ This plan records Keel's sequential milestone roadmap (`m0` through `m8`). It se
 
 ## m0: Project Setup, Tooling & Compilable Public Stubs
 
-- Initialize `go.mod` (`module github.com/keel-cli/keel`, Go 1.23+), `.gitignore` (including `.workflow/`, `.keel.json`, build binaries, and test caches), and the directory layout defined in `docs/architecture.md`.
+- Initialize `go.mod` (`module github.com/rlpratyoosh/keel`, Go 1.23+), `.gitignore` (including `.workflow/`, `.keel.json`, build binaries, and test caches), and the directory layout defined in `docs/architecture.md`.
 - Add `cmd/keel/main.go` calling `cli.Run`.
 - Define compilable stubs for every exported type, constant, struct, method, and function in `docs/architecture.md` Section 3 across `internal/model`, `internal/cli`, `internal/fsx`, `internal/execx`, `internal/gitx`, `internal/schema`, `internal/prompts`, `internal/agy`, `internal/integrity`, `internal/logs`, and `internal/pipeline`.
 - Add embedded JSON schema files under `internal/schema/schemas/` and template files under `internal/prompts/templates/` so `go:embed` compiles cleanly.

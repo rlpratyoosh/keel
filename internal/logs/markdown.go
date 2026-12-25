@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/keel-cli/keel/internal/fsx"
-	"github.com/keel-cli/keel/internal/model"
+	"github.com/rlpratyoosh/keel/internal/fsx"
+	"github.com/rlpratyoosh/keel/internal/model"
 )
 
 const canonicalRulesHeader = `# Project LLM Rules

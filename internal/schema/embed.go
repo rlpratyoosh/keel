@@ -5,7 +5,7 @@ import (
 	"io/fs"
 	"path/filepath"
 
-	"github.com/keel-cli/keel/internal/fsx"
+	"github.com/rlpratyoosh/keel/internal/fsx"
 )
 
 //go:embed schemas/*.json

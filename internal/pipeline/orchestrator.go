@@ -17,14 +17,14 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/keel-cli/keel/internal/agy"
-	"github.com/keel-cli/keel/internal/execx"
-	"github.com/keel-cli/keel/internal/fsx"
-	"github.com/keel-cli/keel/internal/gitx"
-	"github.com/keel-cli/keel/internal/integrity"
-	"github.com/keel-cli/keel/internal/model"
-	"github.com/keel-cli/keel/internal/prompts"
-	"github.com/keel-cli/keel/internal/schema"
+	"github.com/rlpratyoosh/keel/internal/agy"
+	"github.com/rlpratyoosh/keel/internal/execx"
+	"github.com/rlpratyoosh/keel/internal/fsx"
+	"github.com/rlpratyoosh/keel/internal/gitx"
+	"github.com/rlpratyoosh/keel/internal/integrity"
+	"github.com/rlpratyoosh/keel/internal/model"
+	"github.com/rlpratyoosh/keel/internal/prompts"
+	"github.com/rlpratyoosh/keel/internal/schema"
 )
 
 const maxCommitSubjectLen = 72

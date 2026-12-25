@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/keel-cli/keel/internal/fsx"
-	"github.com/keel-cli/keel/internal/model"
+	"github.com/rlpratyoosh/keel/internal/fsx"
+	"github.com/rlpratyoosh/keel/internal/model"
 )
 
 func (o *orchestrator) runFinalize(ctx context.Context) error {

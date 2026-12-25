@@ -9,12 +9,12 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/keel-cli/keel/internal/agy"
-	"github.com/keel-cli/keel/internal/integrity"
-	"github.com/keel-cli/keel/internal/logs"
-	"github.com/keel-cli/keel/internal/model"
-	"github.com/keel-cli/keel/internal/prompts"
-	"github.com/keel-cli/keel/internal/schema"
+	"github.com/rlpratyoosh/keel/internal/agy"
+	"github.com/rlpratyoosh/keel/internal/integrity"
+	"github.com/rlpratyoosh/keel/internal/logs"
+	"github.com/rlpratyoosh/keel/internal/model"
+	"github.com/rlpratyoosh/keel/internal/prompts"
+	"github.com/rlpratyoosh/keel/internal/schema"
 )
 
 var m0HeadingTitleRE = regexp.MustCompile(`^## m0:\s*(.+)$`)

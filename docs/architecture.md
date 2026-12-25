@@ -20,7 +20,7 @@ This document describes Keel's package structure, public API contracts, state ma
 
 ```text
 <keel-repo>/
-├── go.mod                        # module github.com/keel-cli/keel (Go 1.23+)
+├── go.mod                        # module github.com/rlpratyoosh/keel (Go 1.23+)
 ├── go.sum
 ├── cmd/
 │   └── keel/

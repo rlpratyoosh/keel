@@ -12,8 +12,8 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/keel-cli/keel/internal/model"
-	"github.com/keel-cli/keel/internal/pipeline"
+	"github.com/rlpratyoosh/keel/internal/model"
+	"github.com/rlpratyoosh/keel/internal/pipeline"
 )
 
 type statusOutput struct {

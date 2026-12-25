@@ -4,7 +4,7 @@ import (
 	"context"
 	"os"
 
-	"github.com/keel-cli/keel/internal/cli"
+	"github.com/rlpratyoosh/keel/internal/cli"
 )
 
 func main() {

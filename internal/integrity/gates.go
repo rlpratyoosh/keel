@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/keel-cli/keel/internal/gitx"
-	"github.com/keel-cli/keel/internal/model"
+	"github.com/rlpratyoosh/keel/internal/gitx"
+	"github.com/rlpratyoosh/keel/internal/model"
 )
 
 var milestoneHeadingRE = regexp.MustCompile(`^## (m[0-9]+):`)

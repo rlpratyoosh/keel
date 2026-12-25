@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/keel-cli/keel/internal/model"
+	"github.com/rlpratyoosh/keel/internal/model"
 )
 
 const (

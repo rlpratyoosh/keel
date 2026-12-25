@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"text/template"
 
-	"github.com/keel-cli/keel/internal/model"
+	"github.com/rlpratyoosh/keel/internal/model"
 )
 
 //go:embed templates/*.tmpl

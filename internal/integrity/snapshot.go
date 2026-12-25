@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/keel-cli/keel/internal/fsx"
+	"github.com/rlpratyoosh/keel/internal/fsx"
 )
 
 type fileSnapshot struct {

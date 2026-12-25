@@ -1,3 +1,3 @@
-module github.com/keel-cli/keel
+module github.com/rlpratyoosh/keel
 
 go 1.23

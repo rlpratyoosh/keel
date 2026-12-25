@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/keel-cli/keel/internal/cli"
-	"github.com/keel-cli/keel/internal/model"
+	"github.com/rlpratyoosh/keel/internal/cli"
+	"github.com/rlpratyoosh/keel/internal/model"
 )
 
 const mockAgySource = `package main

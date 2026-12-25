@@ -17,9 +17,9 @@ import (
 	"text/template"
 	"time"
 
-	"github.com/keel-cli/keel/internal/model"
-	"github.com/keel-cli/keel/internal/prompts"
-	"github.com/keel-cli/keel/internal/schema"
+	"github.com/rlpratyoosh/keel/internal/model"
+	"github.com/rlpratyoosh/keel/internal/prompts"
+	"github.com/rlpratyoosh/keel/internal/schema"
 )
 
 const (

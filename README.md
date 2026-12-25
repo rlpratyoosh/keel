@@ -103,7 +103,7 @@ flowchart LR
 ### Install with `go install`
 
 ```bash
-go install github.com/keel-cli/keel/cmd/keel@latest
+go install github.com/rlpratyoosh/keel/cmd/keel@latest
 ```
 
 Make sure `$(go env GOPATH)/bin` is on your `PATH`.
@@ -111,7 +111,7 @@ Make sure `$(go env GOPATH)/bin` is on your `PATH`.
 ### Build from Source
 
 ```bash
-git clone https://github.com/keel-cli/keel.git
+git clone https://github.com/rlpratyoosh/keel.git
 cd keel
 go build -o keel ./cmd/keel
 ```

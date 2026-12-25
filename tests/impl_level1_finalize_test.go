@@ -12,7 +12,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/keel-cli/keel/internal/model"
+	"github.com/rlpratyoosh/keel/internal/model"
 )
 
 const m7MockAgySource = `package main

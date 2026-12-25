@@ -13,10 +13,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/keel-cli/keel/internal/fsx"
-	"github.com/keel-cli/keel/internal/gitx"
-	"github.com/keel-cli/keel/internal/model"
-	"github.com/keel-cli/keel/internal/schema"
+	"github.com/rlpratyoosh/keel/internal/fsx"
+	"github.com/rlpratyoosh/keel/internal/gitx"
+	"github.com/rlpratyoosh/keel/internal/model"
+	"github.com/rlpratyoosh/keel/internal/schema"
 )
 
 func runResume(ctx context.Context, absDir string, workflowDir string, opts InitOptions) (model.WorkflowState, bool, error) {

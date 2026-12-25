@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/keel-cli/keel/internal/execx"
-	"github.com/keel-cli/keel/internal/fsx"
-	"github.com/keel-cli/keel/internal/gitx"
+	"github.com/rlpratyoosh/keel/internal/execx"
+	"github.com/rlpratyoosh/keel/internal/fsx"
+	"github.com/rlpratyoosh/keel/internal/gitx"
 )
 
 func TestGitFsExecAtomicWriteFile(t *testing.T) {

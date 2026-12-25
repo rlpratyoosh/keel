@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/keel-cli/keel/internal/cli"
-	"github.com/keel-cli/keel/internal/model"
+	"github.com/rlpratyoosh/keel/internal/cli"
+	"github.com/rlpratyoosh/keel/internal/model"
 )
 
 const testNowRFC3339 = "2026-12-24T00:00:00Z"
