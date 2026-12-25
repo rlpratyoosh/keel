@@ -970,3 +970,104 @@ exit 1`},
 		}
 	})
 }
+
+func TestSchemaPromptsAgyRealCLIEnvelopeAndPlanSettings(t *testing.T) {
+	t.Run("extracts_response_wrapper_stringified_json", func(t *testing.T) {
+		raw := []byte(`{"conversation_id":"abc","status":"SUCCESS","response":"{\"status\":\"pass\",\"blockers\":[],\"nits\":[]}","denied_actions":[]}`)
+		got, err := agy.ExtractStructuredJSON(raw)
+		if err != nil {
+			t.Fatalf("ExtractStructuredJSON failed: %v", err)
+		}
+		if string(got) != `{"status":"pass","blockers":[],"nits":[]}` {
+			t.Errorf("got %s, want {\"status\":\"pass\",\"blockers\":[],\"nits\":[]}", string(got))
+		}
+	})
+
+	t.Run("denied_actions_classified_as_crash_with_details", func(t *testing.T) {
+		projectDir := t.TempDir()
+		logDir := filepath.Join(projectDir, ".workflow", "logs")
+		if err := os.MkdirAll(logDir, 0o755); err != nil {
+			t.Fatalf("mkdir logs: %v", err)
+		}
+		schemaPath := filepath.Join(projectDir, ".workflow", "schemas", "audit_report.schema.json")
+		writeFile(t, schemaPath, `{}`, 0o644)
+
+		mockAgy := writeMockAgy(t, `printf '%s\n' '{"conversation_id":"3d1bc626","status":"SUCCESS","response":"","denied_actions":[{"action":"command","display_name":"Bash"}]}'`)
+
+		client := agy.NewClient(cli.Config{
+			ProjectDir:  projectDir,
+			StepTimeout: 5 * time.Second,
+			AgyBin:      mockAgy,
+			AgyNoServer: true,
+		})
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+
+		outcome, err := client.Invoke(ctx, agy.CallRequest{
+			StepName:   "audit",
+			Mode:       agy.ModePlan,
+			Effort:     "high",
+			Prompt:     "audit spec",
+			SchemaPath: schemaPath,
+			LogPath:    filepath.Join(logDir, "audit.log"),
+			AgyLogPath: filepath.Join(logDir, "audit.agy.log"),
+		})
+		if err != nil {
+			t.Fatalf("Invoke returned unexpected error: %v", err)
+		}
+		if outcome.ExitClass != "crash" {
+			t.Errorf("ExitClass = %q, want crash (diag=%q)", outcome.ExitClass, outcome.Diagnostic)
+		}
+		if !strings.Contains(outcome.Diagnostic, "command (Bash)") {
+			t.Errorf("Diagnostic = %q, want denied action detail 'command (Bash)'", outcome.Diagnostic)
+		}
+	})
+
+	t.Run("plan_mode_passes_valid_settings_json", func(t *testing.T) {
+		projectDir := t.TempDir()
+		tracePath := filepath.Join(t.TempDir(), "trace.bin")
+		logDir := filepath.Join(projectDir, ".workflow", "logs")
+		if err := os.MkdirAll(logDir, 0o755); err != nil {
+			t.Fatalf("mkdir logs: %v", err)
+		}
+		mockAgy := writeMockAgy(t, `printf '%s\0' "$PWD" "$@" > "`+tracePath+`"`)
+
+		client := agy.NewClient(cli.Config{
+			ProjectDir:  projectDir,
+			StepTimeout: 5 * time.Second,
+			AgyBin:      mockAgy,
+			AgyNoServer: true,
+		})
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+
+		if _, err := client.Invoke(ctx, agy.CallRequest{
+			StepName:   "audit",
+			Mode:       agy.ModePlan,
+			Effort:     "high",
+			Prompt:     "audit spec",
+			LogPath:    filepath.Join(logDir, "audit.log"),
+			AgyLogPath: filepath.Join(logDir, "audit.agy.log"),
+		}); err != nil {
+			t.Fatalf("Invoke failed: %v", err)
+		}
+
+		_, args := readTraceArgs(t, tracePath)
+		rawSettings, ok := flagValue(args, "--settings")
+		if !ok {
+			t.Fatalf("missing --settings flag in plan mode args: %v", args)
+		}
+		var parsed struct {
+			Permissions struct {
+				Allow []string `json:"allow"`
+				Deny  []string `json:"deny"`
+			} `json:"permissions"`
+		}
+		if err := json.Unmarshal([]byte(rawSettings), &parsed); err != nil {
+			t.Fatalf("invalid --settings JSON %q: %v", rawSettings, err)
+		}
+		if len(parsed.Permissions.Allow) == 0 || len(parsed.Permissions.Deny) == 0 {
+			t.Errorf("expected non-empty permissions allow and deny lists, got %+v", parsed.Permissions)
+		}
+	})
+}

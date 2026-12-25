@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/rlpratyoosh/keel/internal/execx"
@@ -16,9 +17,15 @@ import (
 )
 
 const (
-	maxPromptBytes   = 32 * 1024
-	outerKillBuffer  = 15 * time.Second
+	maxPromptBytes       = 32 * 1024
+	outerKillBuffer      = 15 * time.Second
+	planModeSettingsJSON = `{"permissions":{"allow":["read_file(*)","command(*)"],"deny":["write_file(*)","command(rm)","command(mv)","command(cp)","command(chmod)","command(chown)","command(sudo)","command(tee)","command(touch)","command(mkdir)","command(git commit)","command(git checkout)","command(git reset)","command(git branch)","command(git clean)","command(git add)","command(git push)","command(git apply)","command(git rebase)","command(git merge)"]}}`
 )
+
+type agyDeniedAction struct {
+	Action      string `json:"action"`
+	DisplayName string `json:"display_name"`
+}
 
 type Client struct {
 	cfg model.Config
@@ -63,6 +70,13 @@ func (c *Client) Invoke(ctx context.Context, req CallRequest) (CallOutcome, erro
 	if req.SchemaPath != "" {
 		extracted, err := ExtractStructuredJSON(res.StdoutTail)
 		if err != nil {
+			if denied := formatDeniedActions(res.StdoutTail); denied != "" {
+				return CallOutcome{
+					ExitClass:  "crash",
+					ExitCode:   0,
+					Diagnostic: fmt.Sprintf("%s\n%s", denied, outcome.Diagnostic),
+				}, nil
+			}
 			return CallOutcome{
 				ExitClass:  "schema",
 				ExitCode:   0,
@@ -70,6 +84,13 @@ func (c *Client) Invoke(ctx context.Context, req CallRequest) (CallOutcome, erro
 			}, nil
 		}
 		if err := validateSchemaByPath(req.SchemaPath, extracted); err != nil {
+			if denied := formatDeniedActions(res.StdoutTail); denied != "" {
+				return CallOutcome{
+					ExitClass:  "crash",
+					ExitCode:   0,
+					Diagnostic: fmt.Sprintf("%s\n%s", denied, outcome.Diagnostic),
+				}, nil
+			}
 			return CallOutcome{
 				ExitClass:  "schema",
 				ExitCode:   0,
@@ -100,7 +121,7 @@ func buildArgs(cfg model.Config, req CallRequest) []string {
 	}
 	switch req.Mode {
 	case ModePlan:
-		args = append(args, "--mode", "plan")
+		args = append(args, "--mode", "plan", "--settings", planModeSettingsJSON)
 	case ModeAuto:
 		args = append(args, "--mode", "auto", "--dangerously-skip-permissions")
 		if cfg.AgySandbox {
@@ -178,7 +199,7 @@ func ExtractStructuredJSON(stdout []byte) ([]byte, error) {
 		return nil, fmt.Errorf("unexpected trailing data after JSON object")
 	}
 
-	for _, wrapperKey := range []string{"structured_output", "result"} {
+	for _, wrapperKey := range []string{"structured_output", "result", "response"} {
 		raw, exists := fields[wrapperKey]
 		if !exists {
 			continue
@@ -215,4 +236,32 @@ func unwrapWrapperValue(raw json.RawMessage) ([]byte, bool, error) {
 		return nil, false, fmt.Errorf("value is not valid JSON")
 	}
 	return trimmed, true, nil
+}
+
+func formatDeniedActions(stdout []byte) string {
+	trimmed := bytes.TrimSpace(stdout)
+	if len(trimmed) == 0 {
+		return ""
+	}
+	var envelope struct {
+		DeniedActions []agyDeniedAction `json:"denied_actions"`
+	}
+	if err := json.Unmarshal(trimmed, &envelope); err != nil || len(envelope.DeniedActions) == 0 {
+		return ""
+	}
+	var labels []string
+	for _, da := range envelope.DeniedActions {
+		switch {
+		case da.Action != "" && da.DisplayName != "":
+			labels = append(labels, fmt.Sprintf("%s (%s)", da.Action, da.DisplayName))
+		case da.Action != "":
+			labels = append(labels, da.Action)
+		case da.DisplayName != "":
+			labels = append(labels, da.DisplayName)
+		}
+	}
+	if len(labels) == 0 {
+		return "agy denied one or more tool permissions in headless mode"
+	}
+	return fmt.Sprintf("agy denied tool permission(s) in headless mode: %s", strings.Join(labels, ", "))
 }
