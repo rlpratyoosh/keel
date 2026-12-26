@@ -81,13 +81,19 @@ func (l *lockedLogFile) Write(p []byte) (int, error) {
 }
 
 type teeTailWriter struct {
-	log  *lockedLogFile
-	tail *ringBuffer
+	log   *lockedLogFile
+	extra *lockedLogFile
+	tail  *ringBuffer
 }
 
 func (w *teeTailWriter) Write(p []byte) (int, error) {
 	if w.tail != nil {
 		if _, err := w.tail.Write(p); err != nil {
+			return 0, err
+		}
+	}
+	if w.extra != nil {
+		if _, err := w.extra.Write(p); err != nil {
 			return 0, err
 		}
 	}

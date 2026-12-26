@@ -13,12 +13,13 @@ import (
 const killGracePeriod = 5 * time.Second
 
 type CmdSpec struct {
-	Dir     string
-	Name    string
-	Args    []string
-	Env     []string
-	Timeout time.Duration
-	LogPath string
+	Dir        string
+	Name       string
+	Args       []string
+	Env        []string
+	Timeout    time.Duration
+	LogPath    string
+	StdoutPath string
 }
 
 type CmdResult struct {
@@ -45,8 +46,10 @@ func RunCommand(ctx context.Context, spec CmdSpec) (CmdResult, error) {
 	defer cancel()
 
 	var (
-		logFile   *os.File
-		sharedLog *lockedLogFile
+		logFile      *os.File
+		sharedLog    *lockedLogFile
+		stdoutFile   *os.File
+		sharedStdout *lockedLogFile
 	)
 	if spec.LogPath != "" {
 		if err := os.MkdirAll(filepath.Dir(spec.LogPath), 0o755); err != nil {
@@ -59,6 +62,23 @@ func RunCommand(ctx context.Context, spec CmdSpec) (CmdResult, error) {
 		logFile = f
 		sharedLog = &lockedLogFile{file: f}
 	}
+	if spec.StdoutPath != "" {
+		if err := os.MkdirAll(filepath.Dir(spec.StdoutPath), 0o755); err != nil {
+			if logFile != nil {
+				_ = logFile.Close()
+			}
+			return CmdResult{}, err
+		}
+		f, err := os.OpenFile(spec.StdoutPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+		if err != nil {
+			if logFile != nil {
+				_ = logFile.Close()
+			}
+			return CmdResult{}, err
+		}
+		stdoutFile = f
+		sharedStdout = &lockedLogFile{file: f}
+	}
 
 	stdoutTail := newRingBuffer(maxTailBytes)
 	stderrTail := newRingBuffer(maxTailBytes)
@@ -69,10 +89,13 @@ func RunCommand(ctx context.Context, spec CmdSpec) (CmdResult, error) {
 		cmd.Env = spec.Env
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Stdout = &teeTailWriter{log: sharedLog, tail: stdoutTail}
+	cmd.Stdout = &teeTailWriter{log: sharedLog, extra: sharedStdout, tail: stdoutTail}
 	cmd.Stderr = &teeTailWriter{log: sharedLog, tail: stderrTail}
 
 	if err := cmd.Start(); err != nil {
+		if stdoutFile != nil {
+			_ = stdoutFile.Close()
+		}
 		if logFile != nil {
 			_ = logFile.Close()
 		}
@@ -109,8 +132,11 @@ func RunCommand(ctx context.Context, spec CmdSpec) (CmdResult, error) {
 	}
 
 	var closeErr error
+	if stdoutFile != nil {
+		closeErr = errors.Join(closeErr, stdoutFile.Close())
+	}
 	if logFile != nil {
-		closeErr = logFile.Close()
+		closeErr = errors.Join(closeErr, logFile.Close())
 	}
 
 	res := CmdResult{

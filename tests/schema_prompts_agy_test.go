@@ -1070,4 +1070,70 @@ func TestSchemaPromptsAgyRealCLIEnvelopeAndPlanSettings(t *testing.T) {
 			t.Errorf("expected non-empty permissions allow and deny lists, got %+v", parsed.Permissions)
 		}
 	})
+
+	t.Run("parses_large_structured_stdout_over_16kib", func(t *testing.T) {
+		projectDir := t.TempDir()
+		logDir := filepath.Join(projectDir, ".workflow", "logs")
+		if err := os.MkdirAll(logDir, 0o755); err != nil {
+			t.Fatalf("mkdir logs: %v", err)
+		}
+		schemaPath := filepath.Join(projectDir, ".workflow", "schemas", "audit_report.schema.json")
+		writeFile(t, schemaPath, `{}`, 0o644)
+
+		bigIssue := strings.Repeat("detailed blocker description ", 900)
+		payloadObj := map[string]any{
+			"conversation_id": "big-conv",
+			"status":          "fail",
+			"structured_output": map[string]any{
+				"status": "fail",
+				"blockers": []map[string]string{{
+					"id":           "B-001",
+					"category":     "ambiguity",
+					"location":     "Section 1",
+					"issue":        bigIssue,
+					"required_fix": "Clarify requirement.",
+				}},
+				"nits": []string{"Minor wording cleanup."},
+			},
+		}
+		payloadBytes, err := json.Marshal(payloadObj)
+		if err != nil {
+			t.Fatalf("marshal payload: %v", err)
+		}
+		if len(payloadBytes) <= 16*1024 {
+			t.Fatalf("expected payload > 16 KiB, got %d", len(payloadBytes))
+		}
+		payloadPath := filepath.Join(t.TempDir(), "big-stdout.json")
+		writeFile(t, payloadPath, string(payloadBytes)+"\n", 0o644)
+
+		mockAgy := writeMockAgy(t, "echo 'warning: --mode plan has no effect while slash command expansion is disabled.' >&2\ncat '"+payloadPath+"'\n")
+
+		client := agy.NewClient(cli.Config{
+			ProjectDir:  projectDir,
+			StepTimeout: 5 * time.Second,
+			AgyBin:      mockAgy,
+			AgyNoServer: true,
+		})
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+
+		outcome, err := client.Invoke(ctx, agy.CallRequest{
+			StepName:   "audit",
+			Mode:       agy.ModePlan,
+			Effort:     "high",
+			Prompt:     "audit spec",
+			SchemaPath: schemaPath,
+			LogPath:    filepath.Join(logDir, "spec-audit-1.log"),
+			AgyLogPath: filepath.Join(logDir, "spec-audit-1.agy.log"),
+		})
+		if err != nil {
+			t.Fatalf("Invoke returned unexpected error: %v", err)
+		}
+		if outcome.ExitClass != "ok" {
+			t.Fatalf("ExitClass = %q, want ok (diag=%q)", outcome.ExitClass, outcome.Diagnostic)
+		}
+		if !bytes.Contains(outcome.RawJSON, []byte(`"id":"B-001"`)) {
+			t.Errorf("RawJSON missing B-001: %s", string(outcome.RawJSON[:min(len(outcome.RawJSON), 200)]))
+		}
+	})
 }

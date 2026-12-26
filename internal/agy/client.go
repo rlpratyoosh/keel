@@ -17,9 +17,10 @@ import (
 )
 
 const (
-	maxPromptBytes       = 32 * 1024
-	outerKillBuffer      = 15 * time.Second
-	planModeSettingsJSON = `{"permissions":{"allow":["read_file(*)","command(*)"],"deny":["write_file(*)","command(rm)","command(mv)","command(cp)","command(chmod)","command(chown)","command(sudo)","command(tee)","command(touch)","command(mkdir)","command(git commit)","command(git checkout)","command(git reset)","command(git branch)","command(git clean)","command(git add)","command(git push)","command(git apply)","command(git rebase)","command(git merge)"]}}`
+	maxPromptBytes           = 32 * 1024
+	maxStructuredStdoutBytes = 16 * 1024 * 1024
+	outerKillBuffer          = 15 * time.Second
+	planModeSettingsJSON     = `{"permissions":{"allow":["read_file(*)","command(*)"],"deny":["write_file(*)","command(rm)","command(mv)","command(cp)","command(chmod)","command(chown)","command(sudo)","command(tee)","command(touch)","command(mkdir)","command(git commit)","command(git checkout)","command(git reset)","command(git branch)","command(git clean)","command(git add)","command(git push)","command(git apply)","command(git rebase)","command(git merge)"]}}`
 )
 
 type agyDeniedAction struct {
@@ -51,12 +52,18 @@ func (c *Client) Invoke(ctx context.Context, req CallRequest) (CallOutcome, erro
 		timeout += outerKillBuffer
 	}
 
+	var stdoutPath string
+	if req.SchemaPath != "" && req.LogPath != "" {
+		stdoutPath = strings.TrimSuffix(req.LogPath, ".log") + ".stdout.json"
+	}
+
 	res, err := execx.RunCommand(ctx, execx.CmdSpec{
-		Dir:     c.cfg.ProjectDir,
-		Name:    c.cfg.AgyBin,
-		Args:    args,
-		Timeout: timeout,
-		LogPath: req.LogPath,
+		Dir:        c.cfg.ProjectDir,
+		Name:       c.cfg.AgyBin,
+		Args:       args,
+		Timeout:    timeout,
+		LogPath:    req.LogPath,
+		StdoutPath: stdoutPath,
 	})
 	if err != nil {
 		return CallOutcome{}, err
@@ -68,9 +75,17 @@ func (c *Client) Invoke(ctx context.Context, req CallRequest) (CallOutcome, erro
 	}
 
 	if req.SchemaPath != "" {
-		extracted, err := ExtractStructuredJSON(res.StdoutTail)
+		stdoutData := res.StdoutTail
+		if stdoutPath != "" {
+			full, readErr := readBoundedFile(stdoutPath, maxStructuredStdoutBytes)
+			if readErr != nil {
+				return CallOutcome{}, model.NewExitError(1, "failed to read agy structured stdout", readErr)
+			}
+			stdoutData = full
+		}
+		extracted, err := ExtractStructuredJSON(stdoutData)
 		if err != nil {
-			if denied := formatDeniedActions(res.StdoutTail); denied != "" {
+			if denied := formatDeniedActions(stdoutData); denied != "" {
 				return CallOutcome{
 					ExitClass:  "crash",
 					ExitCode:   0,
@@ -84,7 +99,7 @@ func (c *Client) Invoke(ctx context.Context, req CallRequest) (CallOutcome, erro
 			}, nil
 		}
 		if err := validateSchemaByPath(req.SchemaPath, extracted); err != nil {
-			if denied := formatDeniedActions(res.StdoutTail); denied != "" {
+			if denied := formatDeniedActions(stdoutData); denied != "" {
 				return CallOutcome{
 					ExitClass:  "crash",
 					ExitCode:   0,
@@ -236,6 +251,25 @@ func unwrapWrapperValue(raw json.RawMessage) ([]byte, bool, error) {
 		return nil, false, fmt.Errorf("value is not valid JSON")
 	}
 	return trimmed, true, nil
+}
+
+func readBoundedFile(path string, maxBytes int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		_ = f.Close()
+	}()
+
+	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, fmt.Errorf("file %s exceeds %d byte limit", path, maxBytes)
+	}
+	return data, nil
 }
 
 func formatDeniedActions(stdout []byte) string {
