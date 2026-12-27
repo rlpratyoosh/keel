@@ -7,6 +7,13 @@
 ![Platform Linux/POSIX](https://img.shields.io/badge/platform-Linux%20%2F%20POSIX-informational)
 ![Contributions Welcome](https://img.shields.io/badge/contributions-welcome-brightgreen)
 
+> [!WARNING]
+> **Project Status: Archived Experiment**
+>
+> [Spiel](https://github.com/rlpratyoosh/spiel) was created using Keel, however it consumed significantly more tokens than a normal human-in-the-loop workflow and generated noticeably more bugs (tested on `agy` with the Helium High model).
+>
+> For now, Keel is archived as a failed experiment (it may be revisited later). Anyone is free to fork it and build on top of it.
+
 Keel turns a single `spec.md` into a tested, reviewed, milestone-by-milestone Git repository. It launches fresh, isolated `agy` sessions through spec auditing, architecture design, milestone planning, upfront test generation, test locking, sequential implementation, optional diff verification, and atomic Git checkpoints, enforcing deterministic verification gates at every step.
 
 ---
